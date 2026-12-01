@@ -376,6 +376,7 @@ export function useGatewayBoot({
 
   useEffect(() => {
     let cancelled = false
+    const bootAbort = new AbortController()
     const desktop = window.hermesDesktop
 
     // Window-state IPC (fullscreen / traffic-light position) that lands while
@@ -1671,11 +1672,25 @@ export function useGatewayBoot({
         // Bounded like the reconnect path (#93454): a wedged main-process
         // round-trip must not hang "Starting SANA…" forever. Initial boot
         // resets the 45s inactivity budget whenever boot progress advances
-        // (e.g. during first-launch bootstrap) so cold backend startup after
-        // bootstrap still gets the full 45s budget.
+        // (e.g. during first-launch bootstrap or default-plugins preflight) so
+        // cold backend startup still gets the full 45s budget.
         const conn = await new Promise<Awaited<ReturnType<typeof getWindowBackend>>>((resolve, reject) => {
           let settled = false
           let timer: ReturnType<typeof setTimeout> | undefined
+
+          const cleanup = () => {
+            clearTimeout(timer)
+            resetBootWaitTimer = null
+            bootAbort.signal.removeEventListener('abort', onAbort)
+          }
+
+          const onAbort = () => {
+            if (!settled) {
+              settled = true
+              cleanup()
+              reject(new DOMException('Boot aborted', 'AbortError'))
+            }
+          }
 
           const armTimer = () => {
             if (settled) {
@@ -1683,15 +1698,26 @@ export function useGatewayBoot({
             }
 
             clearTimeout(timer)
+            if ($desktopBoot.get().phase === 'backend.default-plugins') {
+              return
+            }
+
             timer = setTimeout(() => {
               if (!settled) {
                 settled = true
-                resetBootWaitTimer = null
+                cleanup()
                 reject(new TimeoutError('Timed out connecting to SANA backend'))
               }
             }, BACKEND_BOOT_WAIT_TIMEOUT_MS)
           }
 
+          if (bootAbort.signal.aborted) {
+            onAbort()
+
+            return
+          }
+
+          bootAbort.signal.addEventListener('abort', onAbort, { once: true })
           resetBootWaitTimer = armTimer
           armTimer()
 
@@ -1699,16 +1725,14 @@ export function useGatewayBoot({
             value => {
               if (!settled) {
                 settled = true
-                clearTimeout(timer)
-                resetBootWaitTimer = null
+                cleanup()
                 resolve(value)
               }
             },
             err => {
               if (!settled) {
                 settled = true
-                clearTimeout(timer)
-                resetBootWaitTimer = null
+                cleanup()
                 reject(err)
               }
             }
@@ -1941,6 +1965,7 @@ export function useGatewayBoot({
 
     return () => {
       cancelled = true
+      bootAbort.abort()
       offSwitchLifecycle()
       endGatewaySwitch()
       clearReconnectTimer()

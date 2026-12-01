@@ -1,4 +1,4 @@
-# Hermes Agent - Development Guide
+# SANA (Hermes Agent Core) - Development Guide
 
 This root file is a hub: what applies everywhere, then a routing table. Each area's `AGENTS.md`
 loads automatically when you work in that directory; read it before editing there.
@@ -6,6 +6,10 @@ loads automatically when you work in that directory; read it before editing ther
 goes in `website/docs/developer-guide/`.
 
 **Never give up on the right solution.**
+
+## SANA Distribution
+
+Read `docs/sana/AGENTS.md` for SANA identity (`Q8iDevAI` / `Q8iMK/SANA`), upstream sync, branding audit (`branding/scripts/apply_branding.py --check`), and lightweight Windows MSIX build/signing rules.
 
 ## What Hermes Is
 
